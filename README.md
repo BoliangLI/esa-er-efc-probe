@@ -12,4 +12,5 @@
    - 若返回 `looped: true`，说明同域 `fetch` 递归重入了 ER。
 3. `GET /rewrite-test`：边缘函数将路径内部改写为 `/rewritten-target?from=edge&orig=/rewrite-test` 后转发，验证内部 Rewrite 能否正确到达 EFC。
 4. `GET /als-test`：验证线上 ER 是否支持 `node:async_hooks`（`AsyncLocalStorage`）。
-5. `GET /env-test`：打印 `(request, context, env)` 实际参数结构与可用属性（`context.waitUntil`、`env.Assets.fetch`、`request.info`）。
+5. `GET /node-apis-test`：一次性验证 OpenNext 外部中间件依赖的全部 Node/Web API（`node:async_hooks`、`node:buffer`、`node:process`、`node:crypto`、`node:path`、`crypto.subtle`、`URLPattern`、`context.waitUntil`）。
+6. `GET /env-test`：打印 `(request, context, env)` 实际参数结构与可用属性（`context.waitUntil`、`env.Assets.fetch`、`request.info`）。

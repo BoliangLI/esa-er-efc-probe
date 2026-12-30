@@ -68,6 +68,7 @@ export default {
           '/probe': '同域 fetch(request) 透传到 EFC + 验证 OpenNext/Cookie/Auth 请求头透传',
           '/rewrite-test': '内部 Rewrite 到 /rewritten-target?from=edge 并转发到 EFC',
           '/als-test': '验证 node:async_hooks (AsyncLocalStorage) 是否可用',
+          '/node-apis-test': '一次性验证 OpenNext 外部中间件依赖的全部 Node/Web API（async_hooks/buffer/process/crypto/path/URLPattern/waitUntil）',
           '/env-test': '探测 (request, context, env) 运行时签名与可用属性',
         },
       });
@@ -119,6 +120,64 @@ export default {
           error: err instanceof Error ? err.message : String(err),
         });
       }
+    }
+
+    // 3.5 一次性验证 OpenNext 外部中间件依赖的全部 Node/Web API
+    if (url.pathname === '/node-apis-test') {
+      const probe = async (fn) => {
+        try {
+          return { ok: true, value: await fn() };
+        } catch (err) {
+          return { ok: false, error: err instanceof Error ? err.message : String(err) };
+        }
+      };
+
+      const results = {
+        async_hooks_ALS: await probe(async () => {
+          const { AsyncLocalStorage } = await import('node:async_hooks');
+          const als = new AsyncLocalStorage();
+          return als.run({ id: 'als-ok' }, async () => {
+            await Promise.resolve();
+            return als.getStore();
+          });
+        }),
+        node_buffer: await probe(async () => {
+          const { Buffer } = await import('node:buffer');
+          return Buffer.from('esa-edge').toString('base64');
+        }),
+        node_process: await probe(async () => {
+          const proc = await import('node:process');
+          return { hasEnv: typeof proc.env === 'object', hasDefault: typeof proc.default === 'object' };
+        }),
+        node_crypto: await probe(async () => {
+          const { createHash } = await import('node:crypto');
+          return createHash('sha256').update('esa').digest('hex').slice(0, 16);
+        }),
+        node_path: await probe(async () => {
+          const p = await import('node:path');
+          const join = p.posix?.join || p.join || p.default?.join;
+          return join('/a', 'b');
+        }),
+        web_crypto_subtle: await probe(async () => {
+          const data = new TextEncoder().encode('esa');
+          const digest = await crypto.subtle.digest('SHA-256', data);
+          return digest.byteLength;
+        }),
+        url_pattern: await probe(async () => {
+          const pat = new URLPattern({ pathname: '/blog/:slug' });
+          return pat.exec('https://example.com/blog/hello')?.pathname?.groups;
+        }),
+        context_waitUntil: await probe(async () => {
+          if (typeof context?.waitUntil !== 'function') {
+            throw new Error('context.waitUntil is not a function');
+          }
+          context.waitUntil(Promise.resolve('done'));
+          return 'invoked';
+        }),
+      };
+
+      const allOk = Object.values(results).every((r) => r.ok);
+      return Response.json({ ok: allOk, runtime: 'esa-edge-routine', results });
     }
 
     // 4. 内部 Rewrite：改写路径与 query 后转发给 EFC
