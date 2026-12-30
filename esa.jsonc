@@ -1,0 +1,5 @@
+{
+  "name": "esa-er-efc-probe",
+  "entry": "./edge.js",
+  "edgeFunctionFirst": true
+}
